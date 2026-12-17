@@ -7,9 +7,12 @@ import streamlit as st
 st.set_page_config(page_title="Liike- ja GPS-analyysi", layout="wide")
 st.title("Kiihtyvyys- ja GPS-datan analyysi")
 
-# Vaihda tähän joko raw.githubusercontent.com-URL tai tiedostonimi samasta kansiosta
-ACC_PATH = "Accelerometer.csv"
-LOC_PATH = "Location.csv"
+# Jos ajat kloonatusta reposta paikallisesti:
+ACC_PATH = "Data/Accelerometer.csv"
+LOC_PATH = "Data/Location.csv"
+# Jos repo on julkinen ja skripti ajetaan suoraan raw-URL:llä, vaihda tilalle:
+# ACC_PATH = "https://raw.githubusercontent.com/<käyttäjä>/<repo>/<haara>/Data/Accelerometer.csv"
+# LOC_PATH = "https://raw.githubusercontent.com/<käyttäjä>/<repo>/<haara>/Data/Location.csv"
 
 @st.cache_data
 def load_data(acc_path, loc_path):
@@ -32,32 +35,33 @@ def bandpass_filter(data, fs, lowcut=0.7, highcut=3.5, order=3):
 
 acc, loc = load_data(ACC_PATH, LOC_PATH)
 
-# Tarkista tarvittaessa sarakkeiden nimet Phyphox-tiedostoista
 time_col = acc.columns[0]
-# Esimerkki: valitse akseli, jossa liike näkyy parhaiten
-axis_col = st.selectbox(
-    "Valitse analysoitava kiihtyvyyskomponentti",
-    [c for c in acc.columns if c != time_col]
-)
+axis_candidates = [c for c in acc.columns if c != time_col]
 
-t = acc[time_col].to_numpy()
-sig = acc[axis_col].to_numpy()
+st.markdown(
+    "Valitse kiihtyvyyskomponentti, jossa kävelyn ja juoksun rytmi näkyy selkeimmin "
+    "(yleensä puhelimen asennosta riippuen pysty- tai eteen-taakse-akseli)."
+)
+axis_col = st.selectbox("Valitse analysoitava kiihtyvyyskomponentti", axis_candidates)
+
+t = acc[time_col].to_numpy(dtype=float)
+sig = acc[axis_col].to_numpy(dtype=float)
 
 # Näytteenottotaajuus (Hz) aikaleimoista
 dt = np.median(np.diff(t))
 fs = 1.0 / dt if dt > 0 else 100.0
-duration_s = t[-1] - t[0]
+duration_s = float(t[-1] - t[0])
 
 # 1. Suodatus ja huippujen (askelten) tunnistus
 filtered_sig = bandpass_filter(sig, fs, lowcut=0.7, highcut=3.5, order=3)
-min_distance_samples = max(1, int(0.28 * fs))  # n. max ~3.5 askelta/s
+min_distance_samples = max(1, int(0.28 * fs))
 peaks, _ = find_peaks(filtered_sig, distance=min_distance_samples, prominence=0.3)
-steps_filtered = len(peaks)
+steps_filtered = int(len(peaks))
 
 # 2. Tehospektritiheys (PSD) ja askelmäärä Fourier-analyysillä
 freqs, psd = welch(filtered_sig, fs=fs, nperseg=min(len(filtered_sig), int(4 * fs)))
 mask = (freqs >= 0.7) & (freqs <= 4.0)
-dominant_freq = freqs[mask][np.argmax(psd[mask])]
+dominant_freq = float(freqs[mask][np.argmax(psd[mask])])
 steps_fft = dominant_freq * duration_s
 
 # 3. GPS: matka ja keskinopeus
@@ -66,20 +70,19 @@ lon_col = [c for c in loc.columns if "lon" in c.lower()][0]
 
 loc_clean = loc.dropna(subset=[lat_col, lon_col]).copy()
 dists = haversine_m(
-    loc_clean[lat_col].to_numpy()[:-1],
-    loc_clean[lon_col].to_numpy()[:-1],
-    loc_clean[lat_col].to_numpy()[1:],
-    loc_clean[lon_col].to_numpy()[1:],
+    loc_clean[lat_col].to_numpy(dtype=float)[:-1],
+    loc_clean[lon_col].to_numpy(dtype=float)[:-1],
+    loc_clean[lat_col].to_numpy(dtype=float)[1:],
+    loc_clean[lon_col].to_numpy(dtype=float)[1:],
 )
 total_distance_m = float(np.sum(dists))
 
-# Kokonaisaika GPS:stä jos löytyy aikasarake, muuten kiihtyvyysdatan kesto
 loc_time_cols = [c for c in loc_clean.columns if "time" in c.lower()]
 if loc_time_cols:
-    t_loc = loc_clean[loc_time_cols[0]].to_numpy()
+    t_loc = loc_clean[loc_time_cols[0]].to_numpy(dtype=float)
     gps_duration_s = float(t_loc[-1] - t_loc[0])
 else:
-    gps_duration_s = float(duration_s)
+    gps_duration_s = duration_s
 
 avg_speed_mps = total_distance_m / gps_duration_s if gps_duration_s > 0 else 0.0
 avg_speed_kmh = avg_speed_mps * 3.6
