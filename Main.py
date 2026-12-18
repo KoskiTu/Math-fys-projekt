@@ -7,12 +7,10 @@ import streamlit as st
 st.set_page_config(page_title="Liike- ja GPS-analyysi", layout="wide")
 st.title("Kiihtyvyys- ja GPS-datan analyysi")
 
-# Jos ajat kloonatusta reposta paikallisesti:
+
 ACC_PATH = "Data/Accelerometer.csv"
 LOC_PATH = "Data/Location.csv"
-# Jos repo on julkinen ja skripti ajetaan suoraan raw-URL:llä, vaihda tilalle:
-# ACC_PATH = "https://raw.githubusercontent.com/<käyttäjä>/<repo>/<haara>/Data/Accelerometer.csv"
-# LOC_PATH = "https://raw.githubusercontent.com/<käyttäjä>/<repo>/<haara>/Data/Location.csv"
+
 
 @st.cache_data
 def load_data(acc_path, loc_path):
@@ -47,24 +45,24 @@ axis_col = st.selectbox("Valitse analysoitava kiihtyvyyskomponentti", axis_candi
 t = acc[time_col].to_numpy(dtype=float)
 sig = acc[axis_col].to_numpy(dtype=float)
 
-# Näytteenottotaajuus (Hz) aikaleimoista
+
 dt = np.median(np.diff(t))
 fs = 1.0 / dt if dt > 0 else 100.0
 duration_s = float(t[-1] - t[0])
 
-# 1. Suodatus ja huippujen (askelten) tunnistus
+
 filtered_sig = bandpass_filter(sig, fs, lowcut=0.7, highcut=3.5, order=3)
 min_distance_samples = max(1, int(0.28 * fs))
 peaks, _ = find_peaks(filtered_sig, distance=min_distance_samples, prominence=0.3)
 steps_filtered = int(len(peaks))
 
-# 2. Tehospektritiheys (PSD) ja askelmäärä Fourier-analyysillä
+
 freqs, psd = welch(filtered_sig, fs=fs, nperseg=min(len(filtered_sig), int(4 * fs)))
 mask = (freqs >= 0.7) & (freqs <= 4.0)
 dominant_freq = float(freqs[mask][np.argmax(psd[mask])])
 steps_fft = dominant_freq * duration_s
 
-# 3. GPS: matka ja keskinopeus
+
 lat_col = [c for c in loc.columns if "lat" in c.lower()][0]
 lon_col = [c for c in loc.columns if "lon" in c.lower()][0]
 
@@ -88,7 +86,7 @@ avg_speed_mps = total_distance_m / gps_duration_s if gps_duration_s > 0 else 0.0
 avg_speed_kmh = avg_speed_mps * 3.6
 step_length_m = total_distance_m / steps_filtered if steps_filtered > 0 else 0.0
 
-# Tunnusluvut esille
+
 c1, c2, c3, c4, c5 = st.columns(5)
 c1.metric("Askeleet (suodatettu)", f"{steps_filtered}")
 c2.metric("Askeleet (FFT)", f"{steps_fft:.0f}")
@@ -98,7 +96,7 @@ c5.metric("Askelpituus", f"{step_length_m:.2f} m")
 
 st.divider()
 
-# Kuvaaja 1: Suodatettu kiihtyvyysdata + tunnistetut askeleet
+# Kuvaaja 1
 st.subheader("Suodatettu kiihtyvyysdata")
 fig1, ax1 = plt.subplots(figsize=(10, 3.5))
 ax1.plot(t, filtered_sig, label="Suodatettu signaali")
@@ -108,7 +106,7 @@ ax1.set_ylabel("Kiihtyvyys (m/s²)")
 ax1.legend()
 st.pyplot(fig1)
 
-# Kuvaaja 2: Tehospektritiheys (PSD)
+# Kuvaaja 2
 st.subheader("Tehospektritiheys (PSD)")
 fig2, ax2 = plt.subplots(figsize=(10, 3.5))
 ax2.plot(freqs, psd)
@@ -119,7 +117,13 @@ ax2.set_ylabel("Tehospektritiheys")
 ax2.legend()
 st.pyplot(fig2)
 
-# Kuvaaja 3: Reitti kartalla
+# Kuvaaja 3
 st.subheader("Reitti kartalla")
-map_df = loc_clean.rename(columns={lat_col: "latitude", lon_col: "longitude"})
-st.map(map_df[["latitude", "longitude"]])
+map_df = (
+    loc_clean.rename(columns={lat_col: "latitude", lon_col: "longitude"})[["latitude", "longitude"]]
+    .drop_duplicates()
+    .copy()
+)
+map_df["size"] = 2
+
+st.map(map_df, latitude="latitude", longitude="longitude", size="size", color="#ff4b4b")
