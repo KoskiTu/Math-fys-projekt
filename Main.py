@@ -7,10 +7,10 @@ import streamlit as st
 st.set_page_config(page_title="Liike- ja GPS-analyysi", layout="wide")
 st.title("Kiihtyvyys- ja GPS-datan analyysi")
 
-
-ACC_PATH = "Data/Accelerometer.csv"
-LOC_PATH = "Data/Location.csv"
-
+# Vaihda tähän oma GitHub-käyttäjä, repo ja haara (tarkista myös Data-kansion polku repossa)
+BASE_RAW_URL = "https://raw.githubusercontent.com/KoskiTu/Math-fys-projekt/main/Math-fys-projekt/main/Data"
+ACC_PATH = f"{BASE_RAW_URL}/Accelerometer.csv"
+LOC_PATH = f"{BASE_RAW_URL}/Location.csv"
 
 @st.cache_data
 def load_data(acc_path, loc_path):
@@ -127,3 +127,4 @@ map_df = (
 map_df["size"] = 2
 
 st.map(map_df, latitude="latitude", longitude="longitude", size="size", color="#ff4b4b")
+r="#ff4b4b"
