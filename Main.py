@@ -7,8 +7,8 @@ import streamlit as st
 st.set_page_config(page_title="Liike- ja GPS-analyysi", layout="wide")
 st.title("Kiihtyvyys- ja GPS-datan analyysi")
 
-# Vaihda tähän oma GitHub-käyttäjä, repo ja haara (tarkista myös Data-kansion polku repossa)
-BASE_RAW_URL = "https://raw.githubusercontent.com/KoskiTu/Math-fys-projekt/main/Math-fys-projekt/main/Data"
+# Tarkista GitHubista Raw-napilla, että tämä polku täsmää repoosi
+BASE_RAW_URL = "https://raw.githubusercontent.com/KoskiTu/Math-fys-projekt/main/Data"
 ACC_PATH = f"{BASE_RAW_URL}/Accelerometer.csv"
 LOC_PATH = f"{BASE_RAW_URL}/Location.csv"
 
@@ -45,23 +45,19 @@ axis_col = st.selectbox("Valitse analysoitava kiihtyvyyskomponentti", axis_candi
 t = acc[time_col].to_numpy(dtype=float)
 sig = acc[axis_col].to_numpy(dtype=float)
 
-
 dt = np.median(np.diff(t))
 fs = 1.0 / dt if dt > 0 else 100.0
 duration_s = float(t[-1] - t[0])
-
 
 filtered_sig = bandpass_filter(sig, fs, lowcut=0.7, highcut=3.5, order=3)
 min_distance_samples = max(1, int(0.28 * fs))
 peaks, _ = find_peaks(filtered_sig, distance=min_distance_samples, prominence=0.3)
 steps_filtered = int(len(peaks))
 
-
 freqs, psd = welch(filtered_sig, fs=fs, nperseg=min(len(filtered_sig), int(4 * fs)))
 mask = (freqs >= 0.7) & (freqs <= 4.0)
 dominant_freq = float(freqs[mask][np.argmax(psd[mask])])
 steps_fft = dominant_freq * duration_s
-
 
 lat_col = [c for c in loc.columns if "lat" in c.lower()][0]
 lon_col = [c for c in loc.columns if "lon" in c.lower()][0]
@@ -85,7 +81,6 @@ else:
 avg_speed_mps = total_distance_m / gps_duration_s if gps_duration_s > 0 else 0.0
 avg_speed_kmh = avg_speed_mps * 3.6
 step_length_m = total_distance_m / steps_filtered if steps_filtered > 0 else 0.0
-
 
 c1, c2, c3, c4, c5 = st.columns(5)
 c1.metric("Askeleet (suodatettu)", f"{steps_filtered}")
@@ -127,4 +122,3 @@ map_df = (
 map_df["size"] = 2
 
 st.map(map_df, latitude="latitude", longitude="longitude", size="size", color="#ff4b4b")
-r="#ff4b4b"
